@@ -1,0 +1,120 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Màn hình lớn</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/common.css">
+<style>
+html,body{height:100%;background:#000;overflow:hidden;cursor:none}
+#stage{--u:calc(var(--w)/2560);position:absolute;left:50%;top:50%;width:calc(var(--w)*1px);height:calc(var(--w)*.4px);transform:translate(-50%,-50%);overflow:hidden;color:#fff6e2;background:#4a0d33 center/cover}
+#stage>*{position:absolute}
+#fx{inset:0;width:100%;height:100%}
+#vids{inset:0;isolation:isolate}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .45s}video.on{opacity:1}video.cut{transition:none}
+#place{right:calc(var(--u)*110px);top:calc(var(--u)*84px);font:800 calc(var(--u)*118px)/1.2 PF,serif;color:#ffe08a;text-shadow:0 .04em .28em rgba(50,5,30,.85);opacity:0}
+#place.go{animation:place 3.4s ease-out both}@keyframes place{0%{opacity:0;transform:translateX(calc(var(--u)*70px))}16%,78%{opacity:1;transform:none}100%{opacity:0}}
+.p{font-size:calc(var(--u)*1px*var(--s))}
+#lobby{--s:46;left:calc(var(--u)*70px);top:calc(var(--u)*212px);width:calc(var(--u)*490px);text-align:center;background:#fff8ea;color:#5a0f26;border-radius:calc(var(--u)*36px);padding:calc(var(--u)*34px);transition:opacity .4s}
+#lobby img{width:100%;display:block}
+#lobby b{display:block;font-weight:800;line-height:1.2;margin-top:.35em}
+#lobby span{display:block;overflow-wrap:anywhere;line-height:1.25;font-size:.56em;margin-top:.45em}
+#logo{left:calc(var(--u)*70px);top:calc(var(--u)*56px);height:calc(var(--u)*120px);max-width:calc(var(--u)*560px);object-fit:contain;object-position:left top}
+#count{--s:520;inset:0;display:grid;place-items:center;font-weight:800;text-shadow:0 .03em .2em rgba(74,13,51,.8)}
+#count span{animation:pop .9s cubic-bezier(.2,1.4,.4,1) both}@keyframes pop{from{transform:scale(2.2);opacity:0}30%{opacity:1}to{transform:scale(1)}}
+#hud{--s:40;left:calc(var(--u)*330px);right:calc(var(--u)*330px);bottom:calc(var(--u)*44px);color:#5a0f26;transition:opacity .5s}
+#row{text-align:center;font-weight:800;padding:0 .4em .3em;font-variant-numeric:tabular-nums}
+#row i{font-style:normal;font-size:1.7em;line-height:1}
+#bar{height:1.35em;border-radius:1em;background:rgba(90,15,38,.28);border:calc(var(--u)*5px) solid #fff8ea;overflow:hidden}
+#fill{height:100%;transform-origin:left;transform:scaleX(0);background:linear-gradient(90deg,#ff8a3c,#e01f3f);will-change:transform}
+#fin{inset:0;background:#4a0d33 center/cover;overflow:hidden}
+#fin .bg,#fin .im{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#fin .bg{filter:blur(40px) brightness(.7);transform:scale(1.15)}#fin.contain .im{object-fit:contain}
+#fin.go .im{animation:zoom 9s cubic-bezier(.1,.6,.2,1) both}@keyframes zoom{from{transform:scale(1.14)}to{transform:scale(1)}}
+#txt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 6%}
+#txt.on-image{justify-content:flex-end;padding-bottom:3.2%;background:linear-gradient(transparent 52%,rgba(50,5,30,.78))}
+#txt h1{font:800 calc(var(--u)*var(--h)*1px)/1.12 PF,serif;--h:210;color:#ffd97a;text-shadow:0 .03em .16em rgba(50,5,30,.8);text-wrap:balance}#txt.on-image h1{--h:120}
+#txt p{font-size:calc(var(--u)*66px);margin-top:.4em;text-shadow:0 .04em .3em rgba(50,5,30,.9);text-wrap:balance}
+#white{inset:0;background:#fffae8;opacity:0;pointer-events:none}#white.go{animation:white 1.8s ease-out both}@keyframes white{from{opacity:1}to{opacity:0}}
+#msg{--s:34;left:calc(var(--u)*40px);bottom:calc(var(--u)*30px);background:#33081f;padding:.4em .8em;border-radius:.5em}
+</style></head><body><div id="stage" style="background-image:url(/media/poster.jpg)">
+<div id="vids"></div>
+<div id="fin" hidden><img class="bg" alt=""><img class="im" alt=""><div id="txt"><h1></h1><p></p></div></div>
+<canvas id="fx"></canvas><img id="logo" alt="" hidden>
+<div id="lobby" class="p" hidden><img id="qr" alt="Mã QR tham gia"><b>Quét để tham gia</b><span id="url"></span></div>
+<div id="hud" class="p" hidden><div id="row"><i id="pct">0%</i></div><div id="bar"><div id="fill"></div></div></div>
+<div id="place"></div><div id="count" class="p" hidden></div>
+<div id="white"></div><div id="msg" class="p" hidden></div></div>
+<script type="module">
+import { connect, HEART } from '/net.js';
+const $ = (i) => document.getElementById(i), stage = $('stage'), fx = $('fx'), g = fx.getContext('2d');
+let S = { phase: '' }, cfg = {}, W = 2560, shown = 0, rate = 1, zeroAt = 0, timers = [];
+function size() { W = Math.min(innerWidth, innerHeight * 2.5); stage.style.setProperty('--w', W); fx.width = Math.min(2560, W * devicePixelRatio); fx.height = fx.width * .4; } addEventListener('resize', size); size();
+// ---- video: mỗi địa điểm có clip đứng (idle) và clip chạy (run), thêm clip về đích ----
+const LOCS = [['danang', 'ĐÀ NẴNG'], ['hanoi', 'HÀ NỘI'], ['japan', 'NHẬT BẢN']], BEAT = 6, V = {};
+for (const n of [...LOCS.flatMap(([l]) => ['idle-' + l, 'run-' + l]), 've-dich']) { const v = V[n] = document.createElement('video'); Object.assign(v, { src: `/media/${n}.mp4`, muted: true, loop: n !== 've-dich', playsInline: true, preload: 'auto' }); $('vids').append(v); }
+let loc = 0, cur = null, z = 0, turn = 0, ringNow = null, wiping = false;
+const idleV = () => V['idle-' + LOCS[loc][0]], runV = () => V['run-' + LOCS[loc][0]];
+function only(v) { cur = v; for (const k in V) { const x = V[k]; if (x === v) { x.classList.add('on'); x.style.clipPath = ''; continue; } if (!x.classList.contains('on')) continue; x.classList.remove('on'); setTimeout(() => { if (!x.classList.contains('on')) { x.pause(); x.style.clipPath = ''; x.classList.remove('cut'); } }, 500); } }
+function fadeTo(v, at) { if (cur === v) return; if (at !== undefined) v.currentTime = at; v.classList.remove('cut'); v.style.clipPath = ''; v.style.zIndex = ++z; v.play().catch(() => {}); only(v); }
+const placeName = (t) => { const p = $('place'); p.textContent = t; p.className = ''; void p.offsetWidth; p.className = 'go'; };
+// Đổi cảnh qua vòng sáng. sync: clip mới bắt đầu đúng nhịp chân của clip cũ nên dê liền mạch qua vòng sáng
+async function portal(next, { sync, ms, name }) {
+  const me = ++turn, old = cur; wiping = true; next.pause(); next.classList.add('cut');
+  next.currentTime = sync ? (old.currentTime + .22 * old.playbackRate) % BEAT : 0; next.playbackRate = sync ? old.playbackRate : 1;
+  await new Promise((ok) => { const t = setTimeout(ok, 600); next.onseeked = () => { clearTimeout(t); ok(); }; }); if (me !== turn) return;
+  if (sync) { const end = performance.now() + 500; while (performance.now() < end) { const d = (next.currentTime - old.currentTime % BEAT + BEAT) % BEAT; if (d < .02 || d > BEAT / 2) break; await new Promise(requestAnimationFrame); } if (me !== turn) return; }
+  next.style.clipPath = 'circle(0px at 58% 52%)'; next.style.zIndex = ++z; next.classList.add('on'); await next.play().catch(() => {}); if (me !== turn) return;
+  placeName(name); const t0 = performance.now();
+  while (true) { const u = Math.min(1, (performance.now() - t0) / ms), R = 1720 * u * u + 30 * Math.min(1, u * 9);
+    if (sync && u < .5) { const d = ((next.currentTime - old.currentTime) % BEAT + BEAT * 1.5) % BEAT - BEAT / 2; next.playbackRate = Math.max(.3, old.playbackRate * (1 - Math.max(-.25, Math.min(.25, d * 3)))); }
+    next.style.clipPath = `circle(${R * W / 2560}px at 58% 52%)`; ringNow = { R, a: 1 - u * u, t: u }; if (u >= 1) break; await new Promise(requestAnimationFrame); if (me !== turn) return; }
+  ringNow = null; wiping = false; only(next);
+}
+function drawRing(k) { if (!ringNow) return; const { R, a, t } = ringNow, x = 2560 * .58, y = 1024 * .52; g.setTransform(k, 0, 0, k, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'lighter';
+  for (const [w, al, c] of [[120, .16, '255,154,60'], [60, .3, '255,184,74'], [24, .6, '255,224,138'], [8, 1, '255,255,255']]) { g.strokeStyle = `rgba(${c},${al * a})`; g.lineWidth = w; g.beginPath(); g.arc(x, y, R, 0, 6.2832); g.stroke(); }
+  g.strokeStyle = `rgba(255,230,160,${.5 * a})`; for (let i = 0; i < 40; i++) { const an = i * 2.399 + t * 5; g.lineWidth = 2 + i % 3; g.beginPath(); g.arc(x, y, Math.max(1, R + Math.sin(i * 7.7) * 60), an, an + .35); g.stroke(); } g.globalCompositeOperation = 'source-over'; }
+const later = (f, ms) => timers.push(setTimeout(f, ms)), show = (id, on) => { $(id).hidden = !on; };
+// ---- tim bay + pháo giấy ----
+const sprite = (col) => { const c = document.createElement('canvas'); c.width = 100; c.height = 94; const x = c.getContext('2d'); x.fillStyle = col; x.fill(new Path2D(HEART)); x.strokeStyle = 'rgba(255,255,255,.75)'; x.lineWidth = 4; x.stroke(new Path2D(HEART)); return c; };
+const SP = ['#ff3b5c', '#ff6f86', '#ffc93f', '#ff8a4a'].map(sprite), hearts = [], conf = []; let owed = 0;
+const addHeart = () => hearts.push({ x: 150 + Math.random() * 2260, y: 850, v: 260 + Math.random() * 300, s: .35 + Math.random() * .5, p: Math.random() * 7, w: 16 + Math.random() * 40, c: SP[Math.random() * 4 | 0], a: 0 });
+function burst(n) { for (let i = 0; i < n; i++) { const L = i % 2, a = -Math.PI / 2 + (L ? -1 : 1) * (.15 + Math.random() * .75), v = 900 + Math.random() * 1100; conf.push({ x: L ? 2560 : 0, y: 1030, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: Math.random() * 6, q: 4 + Math.random() * 8, s: 12 + Math.random() * 16, c: ['#ffd25a', '#e01f3f', '#fff6e2', '#ff8a4a', '#27a3a0'][i % 5] }); } }
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000); last = now; const k = fx.width / 2560; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, fx.width, fx.height);
+  for (let i = 0; i < 3 && owed >= 1; i++) { owed--; if (hearts.length < 70) addHeart(); }
+  for (let i = hearts.length; i--;) { const h = hearts[i]; h.y -= h.v * dt; h.a += dt; const al = Math.min(1, h.a * 5, (h.y - 40) / 260); if (al <= 0 && h.a > .3) { hearts.splice(i, 1); continue; } const s = h.s * k; g.globalAlpha = Math.max(0, al); g.setTransform(s, 0, 0, s, (h.x + Math.sin(h.a * 3 + h.p) * h.w) * k, h.y * k); g.drawImage(h.c, -50, -47); }
+  g.globalAlpha = 1; for (let i = conf.length; i--;) { const c = conf[i]; c.vy += 780 * dt; const d = Math.exp(-1.1 * dt); c.vx *= d; c.vy *= d; c.x += c.vx * dt; c.y += c.vy * dt; c.r += c.q * dt; if (c.y > 1090) { conf.splice(i, 1); continue; } const co = Math.cos(c.r) * k, si = Math.sin(c.r) * k; g.setTransform(co, si, -si, co, c.x * k, c.y * k); g.fillStyle = c.c; g.fillRect(-c.s / 2, -c.s / 4 * Math.cos(c.r * 1.7), c.s, c.s / 2 * Math.cos(c.r * 1.7)); }
+  g.globalAlpha = 1; drawRing(k);
+  // thanh năng lượng chạy mượt giữa hai lần cập nhật
+  const want = S.target ? S.total / S.target : 0; shown += (want - shown) * Math.min(1, dt * 7); if (want - shown < .0005) shown = want; $('fill').style.transform = `scaleX(${shown})`; 
+}
+requestAnimationFrame(frame);
+// ---- tốc độ dê: đổi từ từ để không giật ----
+setInterval(() => {
+  if (S.phase !== 'race') return; const now = performance.now(); if (S.cps > 0) zeroAt = now;
+  const moving = now - zeroAt < 900; rate += ((.6 + 1.05 * S.speed) - rate) * .3; const r = Math.round(rate * 20) / 20;
+  if (wiping) return;
+  const p = S.target ? S.total / S.target : 0, want = Math.min(2, Math.floor(p * 3)), v = runV();
+  if (moving && cur !== v) { rate = .6; v.playbackRate = .6; fadeTo(v, 0); return; }
+  if (!moving) { if (cur !== idleV()) fadeTo(idleV()); return; }
+  if (v.playbackRate !== r) v.playbackRate = r;
+  if (want > loc && v.currentTime % BEAT < 3.2) { loc++; portal(runV(), { sync: true, ms: 900, name: LOCS[loc][1] }); }
+}, 100);
+function enter(p, el) {
+  timers.forEach(clearTimeout); timers = []; show('lobby', p === 'lobby'); show('hud', p === 'race'); show('count', p === 'countdown'); show('fin', p === 'finale'); $('fin').classList.toggle('go', p === 'finale'); show('logo', !!cfg.logo && p !== 'finale');
+  if (p !== 'journey') { turn++; wiping = false; ringNow = null; $('place').className = ''; }
+  if (p === 'lobby' || p === 'countdown') { loc = 0; fadeTo(V['idle-danang']); }
+  if (p === 'lobby') { hearts.length = conf.length = owed = 0; shown = 0; }
+  if (p === 'countdown') ['3', '2', '1'].forEach((t, i) => later(() => { const s = document.createElement('span'); s.textContent = t; $('count').replaceChildren(s); }, Math.max(0, i * 900 - el)));
+  if (p === 'race') { zeroAt = -1e4; rate = .6; loc = Math.min(2, Math.floor((S.target ? S.total / S.target : 0) * 3)); fadeTo(idleV()); placeName(LOCS[loc][1]); }
+  if (p === 'journey') { const v = V['ve-dich']; if (el > 1500) fadeTo(v, Math.min(el / 1000, 8)); else portal(v, { ms: 700, name: 'ĐÀ NẴNG' }); later(() => net.send({ t: 'arrived' }), Math.max(3500, 20000 - el)); }
+  if (p === 'finale') { cur?.pause(); if (el < 4000) { $('white').className = ''; void $('white').offsetWidth; $('white').className = 'go'; burst(260); later(() => burst(180), 1500); later(() => burst(180), 3400); } }
+}
+V['ve-dich'].onended = () => { if (S.phase === 'journey') net.send({ t: 'arrived' }); };
+for (const k in V) V[k].onerror = () => { $('msg').textContent = `Thiếu video media/${k}.mp4. Chạy: npm run render`; show('msg', true); if (k === 've-dich' && S.phase === 'journey') later(() => net.send({ t: 'arrived' }), 3500); };
+const net = connect(() => ({ t: 'hello', role: 'screen' }), {
+  open: () => show('msg', false), close: () => { /* không hiện chữ lên LED; trang điều khiển sẽ báo */ },
+  config: (c) => { cfg = c; $('qr').src = '/qr.svg?' + encodeURIComponent(c.url); $('url').textContent = c.url.replace(/^https?:\/\//, ''); if (c.logo) $('logo').src = c.logo; show('logo', !!c.logo && S.phase !== 'finale');
+    const f = $('fin'), [bg, im] = f.querySelectorAll('img'), src = c.image || '/media/poster.jpg'; bg.src = im.src = src; bg.hidden = c.fit !== 'contain'; f.classList.toggle('contain', c.fit === 'contain'); const t = $('txt'); t.className = c.image ? 'on-image' : ''; t.hidden = !c.heading && !c.sub; t.children[0].textContent = c.heading; t.children[1].textContent = c.sub; im.decode?.().catch(() => {}); },
+  hearts: (m) => { owed = Math.min(60, owed + m.n); },
+  state: (s) => { const p = S.phase; S = s; if (s.phase !== p) enter(s.phase, s.elapsed); $('pct').textContent = Math.floor(s.target ? s.total / s.target * 100 : 0) + '%'; },
+});
+addEventListener('keydown', (e) => { if (e.key === 'f' || e.key === 'F') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); });
+window.__stats = () => ({ phase: S.phase, loc, wiping, rate: cur?.playbackRate, at: cur?.currentTime, hearts: hearts.length, q: Object.fromEntries(Object.entries(V).map(([k, v]) => { const x = v.getVideoPlaybackQuality(); return [k, [x.totalVideoFrames, x.droppedVideoFrames, v.classList.contains('on')]]; })) });
+</script></body></html>

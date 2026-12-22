@@ -1,0 +1,22 @@
+{
+  "name": "heart-race-video",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "online": "node online.js",
+    "render": "node render/render.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@fontsource/be-vietnam-pro": "^5.3.1",
+    "@fontsource/playfair-display": "^5.3.1",
+    "qrcode": "^1.5.4",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "puppeteer-core": "^26.3.0"
+  }
+}

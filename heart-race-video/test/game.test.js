@@ -1,0 +1,10 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { Game, COUNTDOWN_MS } from '../game.js';
+const mk = (n, s = {}) => { const g = new Game({ target: 0, perPerson: 250, ...s }); for (let i = 1; i <= n; i++) g.join(i, 0); return g; };
+const race = (g) => { g.start(0); g.tick(COUNTDOWN_MS); return COUNTDOWN_MS; };
+test('mục tiêu theo số người, hoặc cố định', () => { const a = mk(15); a.start(0); assert.equal(a.target, 3750); const b = mk(15, { target: 900 }); b.start(0); assert.equal(b.target, 900); });
+test('không nhận tim trước khi đua', () => { const g = mk(1); assert.equal(g.tap(1, 5, 0), 0); g.start(0); assert.equal(g.tap(1, 5, 10), 0); });
+test('chặn auto-click', () => { const g = mk(1, { target: 1e5 }); const t = race(g); let n = 0; for (let i = 0; i < 100; i++) n += g.tap(1, 50, t + i * 100); assert.ok(n <= 16 + 160, String(n)); });
+test('bỏ qua dữ liệu xấu', () => { const g = mk(1); const t = race(g); for (const x of [-5, NaN, Infinity, '9', null, undefined, {}]) assert.equal(g.tap(1, x, t), 0); assert.equal(g.tap(99, 1, t), 0); });
+test('càng nhiều người bấm càng nhanh', () => { const sp = (k) => { const g = mk(15); const t = race(g); for (let s = 0; s < 10; s++) for (let i = 1; i <= k; i++) g.tap(i, 1, t + s * 140); return g.state(t + 1400).speed; }; assert.ok(sp(15) > sp(5) && sp(5) > 0); });
+test('đủ tim thì về đích, không vượt mục tiêu', () => { const g = mk(1, { target: 10 }); const t = race(g); g.tap(1, 16, t); assert.equal(g.phase, 'journey'); assert.equal(g.total, 10); assert.ok(g.finish(t + 1)); assert.equal(g.phase, 'finale'); g.reset(); assert.equal(g.phase, 'lobby'); assert.equal(g.players.size, 1); });
