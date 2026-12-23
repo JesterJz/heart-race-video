@@ -5,5 +5,6 @@ Trò chơi thả tim cho Year End Party: mọi người quét QR, bấm tim trê
 | Thư mục | Nội dung |
 |---|---|
 | [`heart-race-video/`](heart-race-video/) | Bản dùng video dựng sẵn (2560×1024, 60fps) |
+| [`heart-race-3d/`](heart-race-3d/) | Bản 3D thời gian thực (Three.js) |
 
 Hướng dẫn chạy nằm trong README của từng thư mục.

@@ -1,7 +1,7 @@
 // npm run render [clip...]  -> media/<clip>.mp4 (2560x1024, 60fps)
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { availableParallelism } from 'node:os';
 import { createCanvas } from '@napi-rs/canvas';
@@ -22,7 +22,7 @@ if (process.argv[2] === '--worker') {
 } else {
   mkdirSync(tmp, { recursive: true });
   const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(CLIPS), jobs = [], t0 = Date.now();
-  for (const n of names) { if (n === 'poster') { const c = createCanvas(W, H); CLIPS.poster.draw(c.getContext('2d')); writeFileSync(media + 'poster.jpg', c.toBuffer('image/jpeg', 93)); continue; } for (let i = 0; i * SEG < CLIPS[n].len * FPS; i++) jobs.push([n, i]); }
+  for (const n of names) { if (n === 'poster') { const c = createCanvas(W, H); CLIPS.poster.draw(c.getContext('2d')); writeFileSync(tmp + 'poster.jpg', c.toBuffer('image/jpeg', 93)); renameSync(tmp + 'poster.jpg', media + 'poster.jpg'); continue; } for (let i = 0; i * SEG < CLIPS[n].len * FPS; i++) jobs.push([n, i]); }
   const total = jobs.length; let fin = 0;
   await Promise.all(Array.from({ length: Math.min(total, Math.max(1, availableParallelism() - 1)) }, () => new Promise((res, rej) => {
     const w = spawn(process.execPath, [self, '--worker'], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] }); let first = true;
@@ -30,6 +30,7 @@ if (process.argv[2] === '--worker') {
     w.on('exit', (code) => code && rej(new Error('worker lỗi')));
   })));
   for (const n of names) { if (n === 'poster') continue; const k = Math.ceil(CLIPS[n].len * FPS / SEG); writeFileSync(tmp + n + '.txt', Array.from({ length: k }, (_, i) => `file '${seg(n, i)}'`).join('\n'));
-    const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', tmp + n + '.txt', '-c', 'copy', '-movflags', '+faststart', `${media}${n}.mp4`], { stdio: 'inherit' }); if (r.status) process.exit(1); }
+    const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', tmp + n + '.txt', '-c', 'copy', '-movflags', '+faststart', '-f', 'mp4', `${tmp}${n}.mp4`], { stdio: 'inherit' }); if (r.status) process.exit(1);
+    renameSync(`${tmp}${n}.mp4`, `${media}${n}.mp4`); } // thay một lần, trang đang mở không đọc phải file dở
   rmSync(tmp, { recursive: true }); console.log('Xong', ((Date.now() - t0) / 1000) | 0, 's');
 }

@@ -42,7 +42,7 @@ video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:
 <script type="module">
 import { connect, HEART } from '/net.js';
 const $ = (i) => document.getElementById(i), stage = $('stage'), fx = $('fx'), g = fx.getContext('2d');
-let S = { phase: '' }, cfg = {}, W = 2560, shown = 0, rate = 1, zeroAt = 0, timers = [];
+let S = { phase: '' }, cfg = {}, W = 2560, shown = 0, rate = 1, zeroAt = 0, started = false, timers = [];
 function size() { W = Math.min(innerWidth, innerHeight * 2.5); stage.style.setProperty('--w', W); fx.width = Math.min(2560, W * devicePixelRatio); fx.height = fx.width * .4; } addEventListener('resize', size); size();
 // ---- video: mỗi địa điểm có clip đứng (idle) và clip chạy (run), thêm clip về đích ----
 const LOCS = [['danang', 'ĐÀ NẴNG'], ['hanoi', 'HÀ NỘI'], ['japan', 'NHẬT BẢN']], BEAT = 6, V = {};
@@ -88,11 +88,12 @@ requestAnimationFrame(frame);
 // ---- tốc độ dê: đổi từ từ để không giật ----
 setInterval(() => {
   if (S.phase !== 'race') return; const now = performance.now(); if (S.cps > 0) zeroAt = now;
-  const moving = now - zeroAt < 900; rate += ((.6 + 1.05 * S.speed) - rate) * .3; const r = Math.round(rate * 20) / 20;
+  // Ngừng bấm: dê chậm dần xuống 0,3 lần nhưng vẫn chạy tiếp tại chỗ đang đi, không quay về clip đứng
+  const moving = now - zeroAt < 900, aim = moving ? .6 + 1.05 * S.speed : .3;
+  rate += (aim - rate) * (aim > rate ? .3 : .1); const r = Math.round(rate * 50) / 50;
   if (wiping) return;
   const p = S.target ? S.total / S.target : 0, want = Math.min(2, Math.floor(p * 3)), v = runV();
-  if (moving && cur !== v) { rate = .6; v.playbackRate = .6; fadeTo(v, 0); return; }
-  if (!moving) { if (cur !== idleV()) fadeTo(idleV()); return; }
+  if (!started) { if (!moving) return; started = true; rate = .6; v.playbackRate = .6; fadeTo(v, 0); return; } // chỉ đứng trước cú bấm đầu tiên
   if (v.playbackRate !== r) v.playbackRate = r;
   if (want > loc && v.currentTime % BEAT < 3.2) { loc++; portal(runV(), { sync: true, ms: 900, name: LOCS[loc][1] }); }
 }, 100);
@@ -102,12 +103,17 @@ function enter(p, el) {
   if (p === 'lobby' || p === 'countdown') { loc = 0; fadeTo(V['idle-danang']); }
   if (p === 'lobby') { hearts.length = conf.length = owed = 0; shown = 0; }
   if (p === 'countdown') ['3', '2', '1'].forEach((t, i) => later(() => { const s = document.createElement('span'); s.textContent = t; $('count').replaceChildren(s); }, Math.max(0, i * 900 - el)));
-  if (p === 'race') { zeroAt = -1e4; rate = .6; loc = Math.min(2, Math.floor((S.target ? S.total / S.target : 0) * 3)); fadeTo(idleV()); placeName(LOCS[loc][1]); }
+  if (p === 'race') { zeroAt = -1e4; started = false; rate = .6; loc = Math.min(2, Math.floor((S.target ? S.total / S.target : 0) * 3)); fadeTo(idleV()); placeName(LOCS[loc][1]); }
   if (p === 'journey') { const v = V['ve-dich']; if (el > 1500) fadeTo(v, Math.min(el / 1000, 8)); else portal(v, { ms: 700, name: 'ĐÀ NẴNG' }); later(() => net.send({ t: 'arrived' }), Math.max(3500, 20000 - el)); }
   if (p === 'finale') { cur?.pause(); if (el < 4000) { $('white').className = ''; void $('white').offsetWidth; $('white').className = 'go'; burst(260); later(() => burst(180), 1500); later(() => burst(180), 3400); } }
 }
 V['ve-dich'].onended = () => { if (S.phase === 'journey') net.send({ t: 'arrived' }); };
-for (const k in V) V[k].onerror = () => { $('msg').textContent = `Thiếu video media/${k}.mp4. Chạy: npm run render`; show('msg', true); if (k === 've-dich' && S.phase === 'journey') later(() => net.send({ t: 'arrived' }), 3500); };
+// Lỗi tải video (ví dụ clip vừa được dựng lại): tự tải lại, thông báo chỉ hiện khi lỗi kéo dài
+const bad = new Set(), note = () => { $('msg').textContent = `Đang tải lại video: ${[...bad].join(', ')}`; show('msg', bad.size > 0); };
+for (const k in V) { const v = V[k]; let tries = 0;
+  v.onerror = () => { bad.add(k); note(); if (k === 've-dich' && S.phase === 'journey') later(() => net.send({ t: 'arrived' }), 3500);
+    setTimeout(() => { const on = v.classList.contains('on'), t = v.currentTime, r = v.playbackRate; v.load(); v.currentTime = t; v.playbackRate = r; if (on) v.play().catch(() => {}); }, Math.min(8000, 1000 * 2 ** tries++)); };
+  v.onloadeddata = () => { tries = 0; if (bad.delete(k)) note(); }; }
 const net = connect(() => ({ t: 'hello', role: 'screen' }), {
   open: () => show('msg', false), close: () => { /* không hiện chữ lên LED; trang điều khiển sẽ báo */ },
   config: (c) => { cfg = c; $('qr').src = '/qr.svg?' + encodeURIComponent(c.url); $('url').textContent = c.url.replace(/^https?:\/\//, ''); if (c.logo) $('logo').src = c.logo; show('logo', !!c.logo && S.phase !== 'finale');
@@ -116,5 +122,5 @@ const net = connect(() => ({ t: 'hello', role: 'screen' }), {
   state: (s) => { const p = S.phase; S = s; if (s.phase !== p) enter(s.phase, s.elapsed); $('pct').textContent = Math.floor(s.target ? s.total / s.target * 100 : 0) + '%'; },
 });
 addEventListener('keydown', (e) => { if (e.key === 'f' || e.key === 'F') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); });
-window.__stats = () => ({ phase: S.phase, loc, wiping, rate: cur?.playbackRate, at: cur?.currentTime, hearts: hearts.length, q: Object.fromEntries(Object.entries(V).map(([k, v]) => { const x = v.getVideoPlaybackQuality(); return [k, [x.totalVideoFrames, x.droppedVideoFrames, v.classList.contains('on')]]; })) });
+window.__stats = () => ({ phase: S.phase, loc, wiping, clip: Object.keys(V).find((k) => V[k] === cur), rate: cur?.playbackRate, at: cur?.currentTime, hearts: hearts.length, q: Object.fromEntries(Object.entries(V).map(([k, v]) => { const x = v.getVideoPlaybackQuality(); return [k, [x.totalVideoFrames, x.droppedVideoFrames, v.classList.contains('on')]]; })) });
 </script></body></html>

@@ -1,0 +1,38 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Điều khiển</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/common.css">
+<style>
+body{background:#fbf3ea;color:#3d1022;padding:24px 18px 60px}main,#login{max-width:760px;margin:auto}h1{font-size:26px;font-weight:800}h2{font-size:19px;font-weight:800;margin:34px 0 12px}
+label{display:block;margin:14px 0 6px;font-size:15px}small{display:block;margin-top:5px;font-size:14px;color:#7a4a58;line-height:1.45}
+input,select{width:100%;font:600 17px BVP,sans-serif;padding:12px;border:1.5px solid #c9a9a4;border-radius:10px;background:#fff;color:inherit}input[type=file]{padding:9px;font-size:15px}
+button{font:800 17px BVP,sans-serif;padding:14px 20px;border-radius:12px;border:1.5px solid #a51d3c;background:#fff;color:#a51d3c;cursor:pointer}button.main{background:#a51d3c;color:#fff}button:disabled{opacity:.38;cursor:default}:focus-visible{outline:3px solid #e8913c;outline-offset:2px}
+#go{width:100%;font-size:24px;padding:22px;margin:16px 0 10px}.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1 1 200px}
+#live{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-top:18px}#live div{background:#fff;border-radius:12px;padding:12px 14px;font-size:14px}#live b{display:block;font-size:26px;font-weight:800;font-variant-numeric:tabular-nums}
+#pv{aspect-ratio:2.5;background:#4a0d33 center/cover no-repeat;border-radius:12px;margin-top:10px}#msg{position:fixed;left:18px;right:18px;bottom:18px;max-width:760px;margin:auto;background:#3d1022;color:#fff;padding:14px;border-radius:12px}a{color:#a51d3c}
+</style></head><body>
+<form id="login"><h1>Điều khiển sự kiện</h1><label for="pin">Mã PIN (hiện trong cửa sổ chạy máy chủ)</label><input id="pin" inputmode="numeric" autocomplete="off" required><p style="margin-top:14px"><button class="main">Vào điều khiển</button></p></form>
+<main hidden><h1>Điều khiển sự kiện</h1>
+<div id="live"><div>Trạng thái<b id="ph" style="font-size:19px;line-height:32px"></b></div><div>Người tham gia<b id="pl"></b></div><div>Năng lượng<b id="pc"></b></div><div>Tim/giây<b id="cp"></b></div></div>
+<button id="go" class="main" data-c="start">Bắt đầu</button>
+<div class="row"><button data-c="boost">Về đích ngay</button><button data-c="finish">Hiện hình kết ngay</button><button data-c="reset">Chơi lại từ đầu</button></div>
+<h2>Hình ảnh kết</h2><div id="pv"></div><label for="fi">Tải ảnh chủ đề (JPG, PNG, WebP; đẹp nhất ở 2560×1024)</label><input type="file" id="fi" data-k="image" accept="image/jpeg,image/png,image/webp">
+<label for="lo">Logo công ty (nên dùng PNG nền trong)</label><input type="file" id="lo" data-k="logo" accept="image/jpeg,image/png,image/webp">
+<form id="f"><label for="fit">Cách đặt ảnh</label><select id="fit"><option value="cover">Phủ kín màn hình (có thể cắt mép)</option><option value="contain">Hiện trọn ảnh</option></select>
+<label for="heading">Dòng chữ lớn</label><input id="heading" maxlength="80"><label for="sub">Dòng chữ nhỏ</label><input id="sub" maxlength="160"><small>Nếu ảnh đã có sẵn chữ, hãy để trống cả hai dòng.</small>
+<h2>Trò chơi</h2><div class="row"><div><label for="perPerson">Số tim mỗi người</label><input id="perPerson" type="number" min="10" max="5000"></div><div><label for="target">Tổng tim cố định</label><input id="target" type="number" min="0" max="1000000"></div></div><small>Để tổng tim là 0 thì mục tiêu tự tính theo số người lúc bấm Bắt đầu. 150 tim mỗi người mất khoảng 25 giây, tức khoảng 8 giây cho mỗi địa điểm.</small>
+<label for="publicUrl">Địa chỉ web trong mã QR</label><input id="publicUrl" list="lan" placeholder="Để trống: tự lấy địa chỉ mạng nội bộ"><datalist id="lan"></datalist><small id="now"></small>
+<p style="margin-top:20px"><button class="main">Lưu cài đặt</button></p></form><p style="margin-top:28px"><a href="/man-hinh" target="_blank">Mở màn hình lớn</a> (nhấn F để toàn màn hình)</p></main><div id="msg" role="status" hidden></div>
+<script type="module">
+import { connect } from '/net.js';
+const $ = (i) => document.getElementById(i), F = ['fit', 'heading', 'sub', 'perPerson', 'target', 'publicUrl'], NAME = { lobby: 'Chờ người vào', countdown: 'Đếm ngược', race: 'Đang đua', journey: 'Đang về đích', finale: 'Đã mở cổng' };
+let pin = sessionStorage.pin || '', net, phase = '', dirty = false, tm; const say = (t) => { $('msg').textContent = t; $('msg').hidden = false; clearTimeout(tm); tm = setTimeout(() => { $('msg').hidden = true; }, 4000); };
+function login() { net = connect(() => ({ t: 'hello', role: 'admin', pin }), {
+  close: () => { if (!document.querySelector('main').hidden) say('Mất kết nối máy chủ, đang nối lại...'); },
+  denied: (m) => { net.close(); delete sessionStorage.pin; document.querySelector('main').hidden = true; $('login').hidden = false; say(m.locked ? 'Sai quá nhiều lần, chờ 1 phút rồi thử lại.' : 'Sai mã PIN.'); },
+  admin: (c) => { sessionStorage.pin = pin; $('login').hidden = true; document.querySelector('main').hidden = false; if (!dirty) for (const k of F) $(k).value = c[k]; $('lan').replaceChildren(...c.lan.map((u) => new Option(u, u))); $('now').textContent = 'QR đang trỏ tới: ' + c.url; $('pv').style.backgroundImage = `url(${c.image || '/poster.svg'})`; $('pv').style.backgroundSize = c.fit; },
+  done: (m) => { if (m.cmd === 'save') { if (m.ok) dirty = false; say(m.ok ? 'Đã lưu.' : m.error); } },
+  state: (s) => { phase = s.phase; $('ph').textContent = NAME[phase]; $('pl').textContent = s.players; $('pc').textContent = Math.floor(s.target ? s.total / s.target * 100 : 0) + '%'; $('cp').textContent = s.cps; const ok = { start: phase === 'lobby', boost: phase === 'race' || phase === 'countdown', finish: phase === 'journey', reset: phase !== 'lobby' }; document.querySelectorAll('[data-c]').forEach((b) => { b.disabled = !ok[b.dataset.c]; }); },
+}); }
+$('login').onsubmit = (e) => { e.preventDefault(); pin = $('pin').value.trim(); login(); }; if (pin) login();
+document.querySelectorAll('[data-c]').forEach((b) => { b.onclick = () => { if (b.dataset.c === 'reset' && phase !== 'finale' && !confirm('Trò chơi đang diễn ra. Chơi lại từ đầu?')) return; net.send({ t: 'cmd', cmd: b.dataset.c }) || say('Chưa kết nối máy chủ.'); }; });
+$('f').oninput = () => { dirty = true; }; $('f').onsubmit = (e) => { e.preventDefault(); net.send({ t: 'cmd', cmd: 'save', ...Object.fromEntries(F.map((k) => [k, $(k).value])) }) || say('Chưa kết nối máy chủ.'); };
+document.querySelectorAll('[data-k]').forEach((i) => { i.onchange = async () => { if (!i.files[0]) return; say('Đang tải ảnh lên...'); try { const r = await fetch('/upload/' + i.dataset.k, { method: 'POST', headers: { 'x-pin': pin }, body: i.files[0] }), j = await r.json(); say(r.ok ? 'Đã thay ảnh.' : j.error); } catch { say('Tải ảnh thất bại, hãy thử lại.'); } i.value = ''; }; });
+</script></body></html>
